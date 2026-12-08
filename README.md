@@ -24,9 +24,23 @@ enc-qc doctor        # checks GDAL and the S57 / S102 drivers
 pytest
 ```
 
+## Usage
+
+```bash
+enc-qc fetch --dry-run   # list what would be downloaded
+enc-qc fetch             # download new or changed cells into data/cells/<CELL>/
+```
+
+`config/area.yaml` picks the cells: a NOAA catalog (state, Coast Guard district or region) plus
+optional title, usage-band and bounding-box filters. The default is the 33 Tampa Bay cells in the
+Florida catalog. Re-runs only download cells whose edition or update changed, and
+`data/manifest.csv` records each cell's edition, update, dates, sha256 and status. Cells that the
+producer has cancelled (an update setting the DSID edition to 0) are marked `cancelled`.
+
 ## Layout
 
 ```
+config/area.yaml    which cells to fetch
 config/rules.yaml   mandatory attributes, tolerances, severities
 enc_qc/             fetch, read, checks, report, web_export, cli
 tests/              pytest
@@ -35,7 +49,7 @@ tests/              pytest
 ## Status
 
 - [x] Environment and project skeleton
-- [ ] Fetch (catalog, download, manifest)
+- [x] Fetch (catalog, download, manifest)
 - [ ] Read (S-57 to GeoPackage)
 - [ ] Checks C1–C7
 - [ ] Report

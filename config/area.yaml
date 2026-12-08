@@ -1,0 +1,14 @@
+# Which NOAA ENC cells `enc-qc fetch` downloads. Filters combine with AND; null = no filter.
+
+# Catalog to read: https://charts.noaa.gov/ENCs/<catalog>_ENCProdCat_19115.xml
+# A state (FL), Coast Guard district (07CGD) or region (08Region).
+catalog: FL
+
+# Case-insensitive regex on the cell title, e.g. "Tampa Bay and Hillsborough Bay".
+title_regex: Tampa
+
+# Usage bands to keep (third character of the cell name): 1 Overview ... 6 Berthing.
+bands: null
+
+# Keep cells whose catalog coverage intersects [min_lon, min_lat, max_lon, max_lat].
+bbox: null

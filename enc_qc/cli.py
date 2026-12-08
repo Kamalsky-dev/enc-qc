@@ -3,7 +3,22 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
+from pathlib import Path
+
+
+def cmd_fetch(args: argparse.Namespace) -> int:
+    from enc_qc.fetch import AreaConfig, fetch
+
+    cfg = AreaConfig.from_yaml(args.config)
+    try:
+        result = fetch(cfg, args.data_dir, dry_run=args.dry_run)
+    except ValueError as exc:
+        print(f"enc-qc fetch: {exc}", file=sys.stderr)
+        return 1
+    print(result.summary())
+    return 1 if result.failed else 0
 
 
 def doctor() -> int:
@@ -35,16 +50,28 @@ def _not_yet(name: str) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="enc-qc", description=__doc__)
+    parser.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("fetch", help="parse the NOAA catalog and download changed cells")
+
+    p_fetch = sub.add_parser("fetch", help="parse the NOAA catalog and download changed cells")
+    p_fetch.add_argument("--config", type=Path, default=Path("config/area.yaml"))
+    p_fetch.add_argument("--data-dir", type=Path, default=Path("data"))
+    p_fetch.add_argument("--dry-run", action="store_true", help="list changes, download nothing")
+
     sub.add_parser("check", help="run QC checks; exit 1 if any finding is an error")
     sub.add_parser("report", help="write findings to GPKG, CSV and Markdown")
     sub.add_parser("export-web", help="write small GeoJSON/JSON files for the dashboard")
     sub.add_parser("doctor", help="check the GDAL install and drivers")
 
     args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(levelname)-7s %(message)s",
+    )
     if args.command == "doctor":
         return doctor()
+    if args.command == "fetch":
+        return cmd_fetch(args)
     return _not_yet(args.command)
 
 
