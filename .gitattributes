@@ -8,3 +8,4 @@
 *.zip binary
 *.gpkg binary
 *.h5 binary
+*.png binary

@@ -81,13 +81,39 @@ and same-band coverage (C7) are exact, even with zero tolerance. Since NOAA's re
 clean there, the tests plant each kind of error, including tests that take a real cell and
 remove or duplicate a depth area.
 
+## View in QGIS
+
+`qgis/load_results.py` loads `output/enc.gpkg` into QGIS (tested with 3.44 LTR):
+
+- One group per usage band, the most detailed band on top, as an ECDIS shows the best-scale cell.
+- Simplified chart styling: depth areas shaded by `DRVAL1`, land, coastline, cell limits, and
+  soundings at 1:30,000 and larger.
+- The findings on top, coloured by severity. Area findings also get a marker, so a 5 m² sliver
+  stays visible at any scale. Identify or map tips show each finding's check, cell, LNAM and message.
+- Layers open read-only, so the GeoPackage stays as the pipeline wrote it.
+
+There are two ways to run it:
+
+- **In QGIS:** Plugins → Python Console → Show Editor, open `qgis/load_results.py`, press Run.
+  Running it again replaces the `enc-qc` group.
+- **Without opening QGIS:** run it with QGIS's own Python. It writes `output/enc_qc.qgz`
+  (double-click to open, with a print layout) and `output/enc_qc_map.png`.
+
+```powershell
+& "C:\Program Files\QGIS 3.44.16\bin\python-qgis-ltr.bat" qgis/load_results.py --title "ENC QC findings, Tampa Bay"
+```
+
+![Tampa Bay ENC QC map: depth areas by usage band, cell limits and findings by severity](docs/tampa_bay_qc_map.png)
+
 ## Layout
 
 ```
-config/area.yaml    which cells to fetch
-config/rules.yaml   mandatory attributes, tolerances, severities
-enc_qc/             fetch, read, checks, report, web_export, cli
-tests/              pytest
+config/area.yaml       which cells to fetch
+config/rules.yaml      mandatory attributes, tolerances, severities
+enc_qc/                fetch, read, checks, report, web_export, cli
+qgis/load_results.py   QGIS project and map from the results
+docs/                  images for this README
+tests/                 pytest
 ```
 
 ## Status
@@ -98,6 +124,7 @@ tests/              pytest
 - [x] Checks C1–C4 (up to date, geometry, mandatory attributes, depth-range logic) + release gate
 - [x] Checks C5–C7 (soundings vs depth areas, skin of the earth, coverage per band)
 - [x] Report (summary, CSV, issue note per cell)
+- [x] QGIS loader (styled project and map image)
 - [x] Tests on synthetic error cases
 - [ ] Dashboard + weekly automation
 - [ ] *(optional)* S-102 cross-check
