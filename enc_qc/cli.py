@@ -34,7 +34,12 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(f"enc-qc check: {exc}", file=sys.stderr)
         return 2
     print(checks.summary(findings, args.only))
-    print(f"{len(findings)} findings written to {args.gpkg} (layer '{checks.FINDINGS_LAYER}')")
+    if not args.only or "C7" in args.only:
+        table = checks.band_coverage(ctx)
+        if len(table):
+            print("\nCoverage per usage band:")
+            print(table.to_string(index=False, float_format=lambda v: f"{v:,.1f}"))
+    print(f"\n{len(findings)} findings written to {args.gpkg} (layer '{checks.FINDINGS_LAYER}')")
     return 0 if checks.release_gate_passed(findings) else 1
 
 

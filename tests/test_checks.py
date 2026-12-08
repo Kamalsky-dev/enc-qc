@@ -43,11 +43,11 @@ def _dsid(editions: dict[str, tuple[int, int]]):
     )
 
 
-def _mcovr(catcov):
+def _mcovr(catcov, geom=box(-82.8, 27.5, -82.5, 27.9)):
     return gpd.GeoDataFrame(
         {"cell": [A] * len(catcov), "band": [4] * len(catcov), "LNAM": [f"M{i}" for i in range(len(catcov))],
          "CATCOV": catcov},
-        geometry=[box(-82.8, 27.5, -82.5, 27.9)] * len(catcov),
+        geometry=[geom] * len(catcov),
         crs=C.WGS84,
     )
 
@@ -89,7 +89,7 @@ def clean_gpkg(tmp_path):
     layers = {
         "DSID": _dsid({A: (1, 2)}),
         "DEPARE": _depare([(A, "OK", SQUARE, 0.0, 5.0)]),
-        "M_COVR": _mcovr([1]),
+        "M_COVR": _mcovr([1], SQUARE),  # the depth area covers the whole cell: no C6 gap
         "LIGHTS": _lights(),
     }
     path = tmp_path / "enc.gpkg"
@@ -223,6 +223,12 @@ def test_run_checks_returns_standard_columns_sorted_by_severity(broken_gpkg, rul
     severities = f.severity.tolist()
     assert severities == sorted(severities, key=C.SEVERITIES.index)
     assert not C.release_gate_passed(f)
+
+
+def test_spatial_checks_run_despite_invalid_geometry(broken_gpkg, rules):
+    # The bowtie used for C2 made GEOS raise TopologyException in C6 before repair was added
+    f = C.run_checks(C.Context(broken_gpkg, rules), only=["C5", "C6", "C7"])
+    assert (f.check_id == "C6").any()
 
 
 def test_run_checks_rejects_unknown_check(clean_gpkg, rules):

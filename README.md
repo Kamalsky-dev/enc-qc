@@ -56,6 +56,19 @@ Severities and tolerances live in `config/rules.yaml`. Exit codes: 0 = release g
 | C2 | Geometry validity: invalid (with location), empty, sliver polygons below 10 m² | error (slivers: warning) |
 | C3 | Mandatory attributes present (`DEPARE` → `DRVAL1`, `DRVAL2`; `DRGARE` → `DRVAL1`; `M_COVR` → `CATCOV`) | error |
 | C4 | Attribute logic: `DRVAL1 <= DRVAL2` on `DEPARE` and `DRGARE` | error |
+| C5 | Soundings vs depth areas: each sounding against the range of the `DEPARE`/`DRGARE` it lies in, same cell only, ±0.1 m | shallower than `DRVAL1`: warning; deeper than `DRVAL2`: info |
+| C6 | Skin of the earth: Group 1 areas must cover each cell's `M_COVR` (`CATCOV = 1`) with no gaps and no overlaps | error |
+| C7 | Coverage per usage band: cells in the same band must not overlap; also prints covered/overlapping km² per band | warning |
+
+Invalid polygons are repaired (`make_valid`) before the spatial checks C5–C7, so one bad
+feature cannot crash them; C2 still reports it.
+
+**Tampa Bay, Dec 2026:** release gate passes. C1 flags the cancelled cell `US3GC07M`, C2 finds
+9 sliver polygons (2–10 m²), and C5 finds 502 soundings deeper than their depth area's `DRVAL2`
+(holes without their own contour) but none shallower than `DRVAL1`. The skin of the earth (C6)
+and same-band coverage (C7) are exact, even with zero tolerance. Since NOAA's released data is
+clean there, the tests plant each kind of error, including tests that take a real cell and
+remove or duplicate a depth area.
 
 ## Layout
 
@@ -72,9 +85,9 @@ tests/              pytest
 - [x] Fetch (catalog, download, manifest)
 - [x] Read (S-57 to GeoPackage)
 - [x] Checks C1–C4 (up to date, geometry, mandatory attributes, depth-range logic) + release gate
-- [ ] Checks C5–C7 (soundings vs depth areas, skin of the earth, coverage per band)
+- [x] Checks C5–C7 (soundings vs depth areas, skin of the earth, coverage per band)
 - [ ] Report
-- [ ] Tests on synthetic error cases (done for C1–C4)
+- [x] Tests on synthetic error cases
 - [ ] Dashboard + weekly automation
 - [ ] *(optional)* S-102 cross-check
 

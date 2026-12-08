@@ -9,7 +9,8 @@ severity:
   C2.sliver: warning     # tiny polygon, usually left over from digitising or clipping
   C3: error              # mandatory attribute missing
   C4: error              # attribute logic (DRVAL1 <= DRVAL2)
-  C5: warning            # sounding outside its depth area's range
+  C5: warning            # sounding shallower than its depth area's DRVAL1 (safety-relevant)
+  C5.deeper: info        # sounding deeper than DRVAL2: usually a hole without its own contour
   C6: error              # Group 1 gaps / overlaps
   C7: warning            # coverage overlap within a usage band
 
