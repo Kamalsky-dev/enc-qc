@@ -21,6 +21,23 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return 1 if result.failed else 0
 
 
+def cmd_check(args: argparse.Namespace) -> int:
+    """Run the checks, store the findings layer, and apply the release gate."""
+    from enc_qc import checks
+
+    try:
+        rules = checks.Rules.from_yaml(args.rules)
+        ctx = checks.Context(args.gpkg, rules, args.data_dir)
+        findings = checks.run_checks(ctx, only=args.only)
+        checks.write_findings(findings, args.gpkg)
+    except (ValueError, KeyError) as exc:
+        print(f"enc-qc check: {exc}", file=sys.stderr)
+        return 2
+    print(checks.summary(findings, args.only))
+    print(f"{len(findings)} findings written to {args.gpkg} (layer '{checks.FINDINGS_LAYER}')")
+    return 0 if checks.release_gate_passed(findings) else 1
+
+
 def cmd_read(args: argparse.Namespace) -> int:
     from enc_qc.read import read_all
 
@@ -75,7 +92,11 @@ def main(argv: list[str] | None = None) -> int:
     p_read.add_argument("--out", type=Path, default=Path("output/enc.gpkg"))
     p_read.add_argument("--workers", type=int, default=None, help="parallel processes")
 
-    sub.add_parser("check", help="run QC checks; exit 1 if any finding is an error")
+    p_check = sub.add_parser("check", help="run QC checks; exit 1 if any finding is an error")
+    p_check.add_argument("--gpkg", type=Path, default=Path("output/enc.gpkg"))
+    p_check.add_argument("--data-dir", type=Path, default=Path("data"))
+    p_check.add_argument("--rules", type=Path, default=Path("config/rules.yaml"))
+    p_check.add_argument("--only", nargs="+", metavar="CHECK", help="e.g. --only C1 C4")
     sub.add_parser("report", help="write findings to GPKG, CSV and Markdown")
     sub.add_parser("export-web", help="write small GeoJSON/JSON files for the dashboard")
     sub.add_parser("doctor", help="check the GDAL install and drivers")
@@ -92,6 +113,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_fetch(args)
     if args.command == "read":
         return cmd_read(args)
+    if args.command == "check":
+        return cmd_check(args)
     return _not_yet(args.command)
 
 

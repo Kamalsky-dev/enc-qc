@@ -30,6 +30,7 @@ pytest
 enc-qc fetch --dry-run   # list what would be downloaded
 enc-qc fetch             # download new or changed cells into data/cells/<CELL>/
 enc-qc read              # all active cells -> output/enc.gpkg, one layer per object class
+enc-qc check             # QC checks -> `findings` layer; exit 1 if any error (release gate)
 ```
 
 `config/area.yaml` picks the cells: a NOAA catalog (state, Coast Guard district or region) plus
@@ -43,6 +44,18 @@ one layer per S-57 object class (`DEPARE`, `SOUNDG`, `M_COVR`, ...) with `cell` 
 columns, soundings split into 3D points with a `DEPTH` column, and list attributes stored as
 text. Coordinates are WGS 84 lon/lat. Object classes that mix areas, lines and points (e.g.
 `LNDARE`) keep them in one layer; QGIS shows them as one sublayer per geometry type.
+
+`enc-qc check` runs the checks below and writes every finding (check, severity, cell, object
+class, the feature's LNAM, message, location) to a `findings` layer in `output/enc.gpkg`.
+Severities and tolerances live in `config/rules.yaml`. Exit codes: 0 = release gate passed,
+1 = at least one `error` finding, 2 = could not run.
+
+| ID | Check | Default severity |
+|---|---|---|
+| C1 | Cell is up to date: each cell's own DSID edition/update vs the catalog; cancelled or unreadable cells | warning (unreadable: error) |
+| C2 | Geometry validity: invalid (with location), empty, sliver polygons below 10 m² | error (slivers: warning) |
+| C3 | Mandatory attributes present (`DEPARE` → `DRVAL1`, `DRVAL2`; `DRGARE` → `DRVAL1`; `M_COVR` → `CATCOV`) | error |
+| C4 | Attribute logic: `DRVAL1 <= DRVAL2` on `DEPARE` and `DRGARE` | error |
 
 ## Layout
 
@@ -58,9 +71,10 @@ tests/              pytest
 - [x] Environment and project skeleton
 - [x] Fetch (catalog, download, manifest)
 - [x] Read (S-57 to GeoPackage)
-- [ ] Checks C1–C7
+- [x] Checks C1–C4 (up to date, geometry, mandatory attributes, depth-range logic) + release gate
+- [ ] Checks C5–C7 (soundings vs depth areas, skin of the earth, coverage per band)
 - [ ] Report
-- [ ] Tests on synthetic error cases
+- [ ] Tests on synthetic error cases (done for C1–C4)
 - [ ] Dashboard + weekly automation
 - [ ] *(optional)* S-102 cross-check
 

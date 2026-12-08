@@ -1,18 +1,21 @@
 # QC rules for enc-qc. Severities: error | warning | info
 # Any `error` finding fails the release gate (enc-qc check exits 1).
 
+# A `<check>.<kind>` key overrides the check's default for that kind of finding.
 severity:
-  C1: warning   # cell out of date vs catalog
-  C2: error     # invalid / empty geometry, slivers
-  C3: error     # mandatory attribute missing
-  C4: error     # attribute logic (DRVAL1 <= DRVAL2)
-  C5: warning   # sounding outside its depth area's range
-  C6: error     # Group 1 gaps / overlaps
-  C7: warning   # coverage overlap within a usage band
+  C1: warning            # cell out of date vs catalog, cancelled, or missing from the GeoPackage
+  C1.unreadable: error   # GDAL cannot read the cell at all
+  C2: error              # invalid or empty geometry
+  C2.sliver: warning     # tiny polygon, usually left over from digitising or clipping
+  C3: error              # mandatory attribute missing
+  C4: error              # attribute logic (DRVAL1 <= DRVAL2)
+  C5: warning            # sounding outside its depth area's range
+  C6: error              # Group 1 gaps / overlaps
+  C7: warning            # coverage overlap within a usage band
 
 tolerances:
   sounding_depth_m: 0.1    # C5: allowed difference from [DRVAL1, DRVAL2]
-  sliver_area_m2: 1.0      # C2: polygons smaller than this are slivers
+  sliver_area_m2: 10.0     # C2: polygons below this are slivers (0.07 mm² on a 1:12,000 chart)
   overlap_area_m2: 1.0     # C6/C7: ignore overlaps smaller than this
   gap_area_m2: 1.0         # C6: ignore gaps smaller than this
 
