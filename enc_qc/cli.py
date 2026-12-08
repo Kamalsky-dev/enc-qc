@@ -1,4 +1,4 @@
-"""Command-line entry point: enc-qc fetch | check | report | export-web | doctor."""
+"""Command-line entry point: enc-qc fetch | read | check | report | export-web | doctor."""
 
 from __future__ import annotations
 
@@ -16,6 +16,18 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         result = fetch(cfg, args.data_dir, dry_run=args.dry_run)
     except ValueError as exc:
         print(f"enc-qc fetch: {exc}", file=sys.stderr)
+        return 1
+    print(result.summary())
+    return 1 if result.failed else 0
+
+
+def cmd_read(args: argparse.Namespace) -> int:
+    from enc_qc.read import read_all
+
+    try:
+        result = read_all(args.data_dir, args.out, workers=args.workers)
+    except (ValueError, PermissionError) as exc:
+        print(f"enc-qc read: {exc}", file=sys.stderr)
         return 1
     print(result.summary())
     return 1 if result.failed else 0
@@ -58,6 +70,11 @@ def main(argv: list[str] | None = None) -> int:
     p_fetch.add_argument("--data-dir", type=Path, default=Path("data"))
     p_fetch.add_argument("--dry-run", action="store_true", help="list changes, download nothing")
 
+    p_read = sub.add_parser("read", help="read the active cells into output/enc.gpkg")
+    p_read.add_argument("--data-dir", type=Path, default=Path("data"))
+    p_read.add_argument("--out", type=Path, default=Path("output/enc.gpkg"))
+    p_read.add_argument("--workers", type=int, default=None, help="parallel processes")
+
     sub.add_parser("check", help="run QC checks; exit 1 if any finding is an error")
     sub.add_parser("report", help="write findings to GPKG, CSV and Markdown")
     sub.add_parser("export-web", help="write small GeoJSON/JSON files for the dashboard")
@@ -68,10 +85,13 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(levelname)-7s %(message)s",
     )
+    logging.getLogger("pyogrio").setLevel(logging.DEBUG if args.verbose else logging.WARNING)
     if args.command == "doctor":
         return doctor()
     if args.command == "fetch":
         return cmd_fetch(args)
+    if args.command == "read":
+        return cmd_read(args)
     return _not_yet(args.command)
 
 

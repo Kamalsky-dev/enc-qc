@@ -29,6 +29,7 @@ pytest
 ```bash
 enc-qc fetch --dry-run   # list what would be downloaded
 enc-qc fetch             # download new or changed cells into data/cells/<CELL>/
+enc-qc read              # all active cells -> output/enc.gpkg, one layer per object class
 ```
 
 `config/area.yaml` picks the cells: a NOAA catalog (state, Coast Guard district or region) plus
@@ -36,6 +37,12 @@ optional title, usage-band and bounding-box filters. The default is the 33 Tampa
 Florida catalog. Re-runs only download cells whose edition or update changed, and
 `data/manifest.csv` records each cell's edition, update, dates, sha256 and status. Cells that the
 producer has cancelled (an update setting the DSID edition to 0) are marked `cancelled`.
+
+`enc-qc read` opens every active cell with its updates applied and writes `output/enc.gpkg`:
+one layer per S-57 object class (`DEPARE`, `SOUNDG`, `M_COVR`, ...) with `cell` and `band`
+columns, soundings split into 3D points with a `DEPTH` column, and list attributes stored as
+text. Coordinates are WGS 84 lon/lat. Object classes that mix areas, lines and points (e.g.
+`LNDARE`) keep them in one layer; QGIS shows them as one sublayer per geometry type.
 
 ## Layout
 
@@ -50,7 +57,7 @@ tests/              pytest
 
 - [x] Environment and project skeleton
 - [x] Fetch (catalog, download, manifest)
-- [ ] Read (S-57 to GeoPackage)
+- [x] Read (S-57 to GeoPackage)
 - [ ] Checks C1–C7
 - [ ] Report
 - [ ] Tests on synthetic error cases
