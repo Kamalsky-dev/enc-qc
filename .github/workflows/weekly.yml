@@ -1,0 +1,96 @@
+# Weekly QC run: fetch the latest NOAA cells, check them, and publish the dashboard to GitHub Pages.
+# One-time setup: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+name: weekly QC
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["enc_qc/**", "config/**", "site/**", "environment.yml", ".github/workflows/weekly.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  qc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: environment.yml
+          cache-environment: true
+
+      - name: Install enc-qc
+        run: |
+          pip install -e . --no-deps
+          enc-qc doctor
+
+      # Keep the downloaded cells between runs, so fetch only downloads what changed.
+      - uses: actions/cache@v4
+        with:
+          path: data
+          key: enc-cells-${{ github.run_id }}
+          restore-keys: enc-cells-
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      # The previous run's summary and history come from the live site: they give the
+      # "updated since last run" list and the trend. On the first deploy there is nothing yet.
+      - name: Previous run
+        run: |
+          mkdir -p site/data
+          for f in summary.json history.json; do
+            curl -fsSL --retry 2 "${{ steps.pages.outputs.base_url }}/data/$f" -o "site/data/$f" \
+              || { rm -f "site/data/$f"; echo "no previous $f"; }
+          done
+
+      - run: enc-qc fetch
+      - run: enc-qc read
+
+      # Exit code 1 means the release gate failed: that is a result to publish, not a broken
+      # build. Exit code 2 (could not run) still stops the job.
+      - name: Check
+        run: enc-qc check || [ $? -eq 1 ]
+
+      - run: enc-qc report
+      - run: enc-qc export-web
+
+      - name: Job summary
+        run: cat output/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qc-report
+          path: |
+            output/summary.md
+            output/findings.csv
+            output/issues/
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: qc
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

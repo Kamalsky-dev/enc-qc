@@ -94,6 +94,7 @@ class AreaConfig:
     """Which cells to fetch. All filters are combined with AND; None means no filter."""
 
     catalog: str = "FL"
+    name: str = ""  # shown on the report and dashboard, e.g. "Tampa Bay"
     title_regex: str | None = None
     bands: list[int] | None = None
     bbox: list[float] | None = None  # [min_lon, min_lat, max_lon, max_lat]
@@ -102,7 +103,7 @@ class AreaConfig:
     def from_yaml(cls, path: str | Path) -> AreaConfig:
         with open(path, encoding="utf-8") as f:
             raw = yaml.safe_load(f) or {}
-        unknown = set(raw) - {"catalog", "title_regex", "bands", "bbox"}
+        unknown = set(raw) - {"catalog", "name", "title_regex", "bands", "bbox"}
         if unknown:
             raise ValueError(f"{path}: unknown keys {sorted(unknown)}")
         cfg = cls(**raw)
@@ -271,7 +272,7 @@ def plan_changes(
             changes.append(Change(e.cell, NEW_EDITION, f"edition {old_ed} -> {e.edition}"))
         elif e.update != old_up:
             changes.append(Change(e.cell, NEW_UPDATE, f"update {old_up} -> {e.update}"))
-        elif not (data_dir / old["local_path"]).exists():
+        elif not old.get("local_path") or not (data_dir / old["local_path"]).is_file():
             changes.append(Change(e.cell, MISSING, old["local_path"]))
         else:
             changes.append(Change(e.cell, UNCHANGED))

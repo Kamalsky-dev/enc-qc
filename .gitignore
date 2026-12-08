@@ -21,3 +21,7 @@ Thumbs.db
 
 # Secrets
 .env
+
+# Dashboard data, written by `enc-qc export-web`
+site/data/
+

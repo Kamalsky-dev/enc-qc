@@ -168,14 +168,13 @@ def cell_coverage(ctx: Context, cell: str):
         rows = cov[(cov["cell"] == cell) & (cov["CATCOV"] == 1)]
         if len(rows):
             return shapely.union_all(rows.geometry.values)
-    row = ctx.manifest.get(cell)
-    if row and ctx.data_dir is not None and (ctx.data_dir / row["local_path"]).exists():
+    row = ctx.manifest.get(cell) or {}
+    path = ctx.data_dir / row["local_path"] if row.get("local_path") and ctx.data_dir else None
+    if path is not None and path.is_file():
         from enc_qc.read import S57_OPEN_OPTIONS
 
         try:
-            cov = pyogrio.read_dataframe(
-                ctx.data_dir / row["local_path"], layer="M_COVR", **S57_OPEN_OPTIONS
-            )
+            cov = pyogrio.read_dataframe(path, layer="M_COVR", **S57_OPEN_OPTIONS)
         except Exception as exc:  # unreadable cell: no location, the finding still stands
             log.debug("%s: no M_COVR: %s", cell, exc)
             return None
@@ -508,7 +507,7 @@ def _group1(ctx: Context) -> gpd.GeoDataFrame:
     return gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), crs=WGS84)
 
 
-def _coverage_by_cell(ctx: Context) -> dict[str, object]:
+def coverage_by_cell(ctx: Context) -> dict[str, object]:
     """Union of each cell's M_COVR areas with CATCOV = 1 (data present)."""
     cov = ctx.layer("M_COVR")
     if cov is None or "CATCOV" not in cov.columns:
@@ -527,7 +526,7 @@ def check_c6_skin_of_earth(ctx: Context) -> gpd.GeoDataFrame:
     gap_tol = float(ctx.rules.tolerances.get("gap_area_m2", 0))
     ovl_tol = float(ctx.rules.tolerances.get("overlap_area_m2", 0))
     group1 = _group1(ctx)
-    coverage = _coverage_by_cell(ctx)
+    coverage = coverage_by_cell(ctx)
     rows = []
     for cell in sorted(set(group1["cell"]) | set(coverage)):
         polys = group1[(group1["cell"] == cell).to_numpy()].reset_index(drop=True)
@@ -571,7 +570,7 @@ def check_c6_skin_of_earth(ctx: Context) -> gpd.GeoDataFrame:
 def check_c7_band_coverage(ctx: Context) -> gpd.GeoDataFrame:
     """Cells of the same usage band must not have overlapping data coverage."""
     ovl_tol = float(ctx.rules.tolerances.get("overlap_area_m2", 0))
-    coverage = _coverage_by_cell(ctx)
+    coverage = coverage_by_cell(ctx)
     rows = []
     for band, cells in _cells_by_band(coverage).items():
         geoms = np.array([coverage[c] for c in cells], dtype=object)
@@ -602,7 +601,7 @@ def _cells_by_band(coverage: dict[str, object]) -> dict[int, list[str]]:
 
 def band_coverage(ctx: Context) -> pd.DataFrame:
     """Per usage band: number of cells, covered area and overlapping area (km²)."""
-    coverage = _coverage_by_cell(ctx)
+    coverage = coverage_by_cell(ctx)
     rows = []
     for band, cells in _cells_by_band(coverage).items():
         geoms = np.array([coverage[c] for c in cells], dtype=object)

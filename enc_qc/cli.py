@@ -90,9 +90,18 @@ def doctor() -> int:
     return 0 if ok else 1
 
 
-def _not_yet(name: str) -> int:
-    print(f"enc-qc {name}: not implemented yet", file=sys.stderr)
-    return 2
+def cmd_export_web(args: argparse.Namespace) -> int:
+    """Write site/data/ for the dashboard."""
+    from enc_qc.web_export import export_web
+
+    try:
+        result = export_web(args.gpkg, args.data_dir, args.rules, args.site_dir,
+                            area_path=args.config)
+    except (ValueError, KeyError) as exc:
+        print(f"enc-qc export-web: {exc}", file=sys.stderr)
+        return 2
+    print(result.text())
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -120,7 +129,13 @@ def main(argv: list[str] | None = None) -> int:
     p_report.add_argument("--data-dir", type=Path, default=Path("data"))
     p_report.add_argument("--rules", type=Path, default=Path("config/rules.yaml"))
     p_report.add_argument("--out-dir", type=Path, default=Path("output"))
-    sub.add_parser("export-web", help="write small GeoJSON/JSON files for the dashboard")
+    p_web = sub.add_parser("export-web", help="site/data/: small JSON/GeoJSON for the dashboard")
+    p_web.add_argument("--gpkg", type=Path, default=Path("output/enc.gpkg"))
+    p_web.add_argument("--data-dir", type=Path, default=Path("data"))
+    p_web.add_argument("--rules", type=Path, default=Path("config/rules.yaml"))
+    p_web.add_argument("--config", type=Path, default=Path("config/area.yaml"),
+                       help="area config, for the dashboard title")
+    p_web.add_argument("--site-dir", type=Path, default=Path("site"))
     sub.add_parser("doctor", help="check the GDAL install and drivers")
 
     args = parser.parse_args(argv)
@@ -139,7 +154,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_check(args)
     if args.command == "report":
         return cmd_report(args)
-    return _not_yet(args.command)
+    if args.command == "export-web":
+        return cmd_export_web(args)
+    parser.error(f"unknown command {args.command}")
+    return 2
 
 
 if __name__ == "__main__":

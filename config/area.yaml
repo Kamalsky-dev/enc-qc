@@ -4,6 +4,9 @@
 # A state (FL), Coast Guard district (07CGD) or region (08Region).
 catalog: FL
 
+# Name of the area, for the dashboard title.
+name: Tampa Bay
+
 # Case-insensitive regex on the cell title, e.g. "Tampa Bay and Hillsborough Bay".
 title_regex: Tampa
 
