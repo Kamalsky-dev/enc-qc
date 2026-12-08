@@ -1,0 +1,10 @@
+# Normalise line endings so Windows and the Linux CI runner see the same files
+* text=auto eol=lf
+*.bat text eol=crlf
+
+# S-57 cells and archives are binary
+*.000 binary
+*.0[0-9][0-9] binary
+*.zip binary
+*.gpkg binary
+*.h5 binary

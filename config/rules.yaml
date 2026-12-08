@@ -1,0 +1,35 @@
+# QC rules for enc-qc. Severities: error | warning | info
+# Any `error` finding fails the release gate (enc-qc check exits 1).
+
+severity:
+  C1: warning   # cell out of date vs catalog
+  C2: error     # invalid / empty geometry, slivers
+  C3: error     # mandatory attribute missing
+  C4: error     # attribute logic (DRVAL1 <= DRVAL2)
+  C5: warning   # sounding outside its depth area's range
+  C6: error     # Group 1 gaps / overlaps
+  C7: warning   # coverage overlap within a usage band
+
+tolerances:
+  sounding_depth_m: 0.1    # C5: allowed difference from [DRVAL1, DRVAL2]
+  sliver_area_m2: 1.0      # C2: polygons smaller than this are slivers
+  overlap_area_m2: 1.0     # C6/C7: ignore overlaps smaller than this
+  gap_area_m2: 1.0         # C6: ignore gaps smaller than this
+
+# C3: start small; extend after reading S-57 Appendix B.1 (ENC Product Specification)
+mandatory_attributes:
+  DEPARE: [DRVAL1, DRVAL2]
+  DRGARE: [DRVAL1]
+  M_COVR: [CATCOV]
+
+# C6: "skin of the earth" object classes
+group1: [DEPARE, DRGARE, FLODOC, HULKES, LNDARE, PONTON, UNSARE]
+
+# Third character of the cell name
+usage_bands:
+  1: Overview
+  2: General
+  3: Coastal
+  4: Approach
+  5: Harbour
+  6: Berthing

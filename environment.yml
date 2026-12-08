@@ -1,0 +1,23 @@
+# Conda environment for enc-qc.
+#   conda env create -f environment.yml
+#   conda activate enc-qc
+#   pip install -e . --no-deps
+#
+# conda-forge's GDAL ships the S-57 driver; libgdal-hdf5 adds the S-102 driver (optional step).
+name: enc-qc
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - gdal>=3.9          # GDAL/OGR + Python bindings + ogrinfo/gdalinfo
+  - libgdal-hdf5       # S-102 (HDF5) raster driver
+  - pyogrio>=0.10
+  - geopandas>=1.0
+  - shapely>=2
+  - rasterio
+  - requests
+  - lxml
+  - pyyaml
+  - pytest
+  - pip

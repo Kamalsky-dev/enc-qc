@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "enc-qc"
+version = "0.1.0"
+description = "Automated quality checks for IHO S-57 electronic navigational charts (NOAA data). Not for navigation."
+readme = "README.md"
+requires-python = ">=3.11"
+# Runtime dependencies are managed by environment.yml (conda-forge GDAL).
+# Install this package with: pip install -e . --no-deps
+dependencies = [
+    "geopandas>=1.0",
+    "pyogrio>=0.10",
+    "shapely>=2",
+    "requests",
+    "lxml",
+    "pyyaml",
+]
+
+[project.scripts]
+enc-qc = "enc_qc.cli:main"
+
+[tool.setuptools]
+packages = ["enc_qc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
