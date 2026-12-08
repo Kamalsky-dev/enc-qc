@@ -4,6 +4,8 @@ Automated quality checks for IHO S-57 electronic navigational charts (ENCs), usi
 
 > **Not for navigation.** Chart data: NOAA. This is a learning project, not an S-58 validator.
 
+**Live dashboard:** <https://kamalsky-dev.github.io/enc-qc/> (Tampa Bay, refreshed every Monday)
+
 ## What it does
 
 1. **Fetch:** parse NOAA's ENC Product Catalog and download only the cells that changed.
@@ -112,6 +114,8 @@ There are two ways to run it:
 
 ## Dashboard
 
+Live at <https://kamalsky-dev.github.io/enc-qc/>.
+
 `site/` is a static page for GitHub Pages: `index.html`, `app.js` and `style.css`, with Leaflet
 from a CDN and an OpenStreetMap basemap. It reads the files `enc-qc export-web` writes to
 `site/data/` (about 200 KB for Tampa Bay):
@@ -174,7 +178,7 @@ tests/                 pytest
 - [x] Report (summary, CSV, issue note per cell)
 - [x] QGIS loader (styled project and map image)
 - [x] Tests on synthetic error cases
-- [x] Dashboard + weekly automation (live once the repo is on GitHub with Pages enabled)
+- [x] Dashboard + weekly automation ([live](https://kamalsky-dev.github.io/enc-qc/))
 - [ ] *(optional)* S-102 cross-check
 
 ## Limitations
