@@ -31,6 +31,7 @@ enc-qc fetch --dry-run   # list what would be downloaded
 enc-qc fetch             # download new or changed cells into data/cells/<CELL>/
 enc-qc read              # all active cells -> output/enc.gpkg, one layer per object class
 enc-qc check             # QC checks -> `findings` layer; exit 1 if any error (release gate)
+enc-qc report            # output/summary.md, output/findings.csv, output/issues/<CELL>.md
 ```
 
 `config/area.yaml` picks the cells: a NOAA catalog (state, Coast Guard district or region) plus
@@ -63,9 +64,19 @@ Severities and tolerances live in `config/rules.yaml`. Exit codes: 0 = release g
 Invalid polygons are repaired (`make_valid`) before the spatial checks C5–C7, so one bad
 feature cannot crash them; C2 still reports it.
 
+`enc-qc report` turns the findings into files a reviewer can read:
+
+- `output/summary.md`: release gate, findings per check, one row per cell with its edition,
+  issue date and result (FAIL = any error, WARN = warnings only, PASS), coverage per band.
+- `output/findings.csv`: every finding with a lon/lat position, for a spreadsheet or GIS.
+- `output/issues/<CELL>.md`: a note per FAIL or WARN cell, written for the producer: the cell's
+  edition and update, then each error and warning with its object class, LNAM, position
+  (e.g. `27°54.000'N 082°33.808'W`) and message. Info findings are counted, not listed.
+
 **Tampa Bay, Dec 2026:** release gate passes. C1 flags the cancelled cell `US3GC07M`, C2 finds
 9 sliver polygons (2–10 m²), and C5 finds 502 soundings deeper than their depth area's `DRVAL2`
-(holes without their own contour) but none shallower than `DRVAL1`. The skin of the earth (C6)
+(holes without their own contour) but none shallower than `DRVAL1`. The report has 6 WARN
+cells and 27 PASS cells. The skin of the earth (C6)
 and same-band coverage (C7) are exact, even with zero tolerance. Since NOAA's released data is
 clean there, the tests plant each kind of error, including tests that take a real cell and
 remove or duplicate a depth area.
@@ -86,7 +97,7 @@ tests/              pytest
 - [x] Read (S-57 to GeoPackage)
 - [x] Checks C1–C4 (up to date, geometry, mandatory attributes, depth-range logic) + release gate
 - [x] Checks C5–C7 (soundings vs depth areas, skin of the earth, coverage per band)
-- [ ] Report
+- [x] Report (summary, CSV, issue note per cell)
 - [x] Tests on synthetic error cases
 - [ ] Dashboard + weekly automation
 - [ ] *(optional)* S-102 cross-check

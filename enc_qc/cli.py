@@ -43,6 +43,19 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 0 if checks.release_gate_passed(findings) else 1
 
 
+def cmd_report(args: argparse.Namespace) -> int:
+    """Write findings.csv, summary.md and issue notes. Exit 0 even if the gate failed."""
+    from enc_qc.report import make_report
+
+    try:
+        result = make_report(args.gpkg, args.data_dir, args.rules, args.out_dir)
+    except (ValueError, KeyError) as exc:
+        print(f"enc-qc report: {exc}", file=sys.stderr)
+        return 2
+    print(result.text())
+    return 0
+
+
 def cmd_read(args: argparse.Namespace) -> int:
     from enc_qc.read import read_all
 
@@ -102,7 +115,11 @@ def main(argv: list[str] | None = None) -> int:
     p_check.add_argument("--data-dir", type=Path, default=Path("data"))
     p_check.add_argument("--rules", type=Path, default=Path("config/rules.yaml"))
     p_check.add_argument("--only", nargs="+", metavar="CHECK", help="e.g. --only C1 C4")
-    sub.add_parser("report", help="write findings to GPKG, CSV and Markdown")
+    p_report = sub.add_parser("report", help="findings.csv, summary.md and issue notes per cell")
+    p_report.add_argument("--gpkg", type=Path, default=Path("output/enc.gpkg"))
+    p_report.add_argument("--data-dir", type=Path, default=Path("data"))
+    p_report.add_argument("--rules", type=Path, default=Path("config/rules.yaml"))
+    p_report.add_argument("--out-dir", type=Path, default=Path("output"))
     sub.add_parser("export-web", help="write small GeoJSON/JSON files for the dashboard")
     sub.add_parser("doctor", help="check the GDAL install and drivers")
 
@@ -120,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_read(args)
     if args.command == "check":
         return cmd_check(args)
+    if args.command == "report":
+        return cmd_report(args)
     return _not_yet(args.command)
 
 
