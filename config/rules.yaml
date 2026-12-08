@@ -13,12 +13,15 @@ severity:
   C5.deeper: info        # sounding deeper than DRVAL2: usually a hole without its own contour
   C6: error              # Group 1 gaps / overlaps
   C7: warning            # coverage overlap within a usage band
+  C8: info               # S-102 bathymetry shallower than the depth area (optional S-102 step)
 
 tolerances:
   sounding_depth_m: 0.1    # C5: allowed difference from [DRVAL1, DRVAL2]
   sliver_area_m2: 10.0     # C2: polygons below this are slivers (0.07 mm² on a 1:12,000 chart)
   overlap_area_m2: 1.0     # C6/C7: ignore overlaps smaller than this
   gap_area_m2: 1.0         # C6: ignore gaps smaller than this
+  s102_depth_m: 0.3        # C8: allowed difference on top of each S-102 pixel's own uncertainty
+  s102_area_m2: 10000      # C8: report areas where S-102 is shallower over at least 1 ha
 
 # C3: start small; extend after reading S-57 Appendix B.1 (ENC Product Specification)
 mandatory_attributes:

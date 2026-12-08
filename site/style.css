@@ -14,6 +14,8 @@
   --good: #0aac23;    /* status good */
   --info: #257de0;    /* not a status: blue */
   --pass-line: #8a8a8a;
+  --shoal: #00b894;   /* S-102 shallower than the chart (diverging pole, aqua) */
+  --deep: #6a4ce2;    /* S-102 deeper than the chart (diverging pole, violet) */
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -29,6 +31,8 @@
     --hover: rgba(255, 255, 255, 0.05);
     --info: #338ced;
     --pass-line: #7a7a7a;
+    --shoal: #00a888;
+    --deep: #9887ef;
   }
 }
 :root[data-theme="dark"] {
@@ -43,6 +47,8 @@
   --hover: rgba(255, 255, 255, 0.05);
   --info: #338ced;
   --pass-line: #7a7a7a;
+  --shoal: #00a888;
+  --deep: #9887ef;
 }
 
 * { box-sizing: border-box; }
@@ -182,6 +188,9 @@ svg.chart .axis { stroke: var(--axis); stroke-width: 1; shape-rendering: crispEd
 svg.chart .crosshair { stroke: var(--axis); stroke-width: 1; }
 svg.chart .seg { cursor: default; }
 svg.chart .seg:hover { opacity: 0.8; }
+svg.chart .row-hit { fill: transparent; cursor: pointer; }
+svg.chart .row-hit:hover, svg.chart .row-hit:focus { fill: var(--hover); outline: none; }
+section[hidden] { display: none; }
 .multiples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 @media (max-width: 700px) { .multiples { grid-template-columns: 1fr; } }
 .panel h3 { margin: 0; font-size: 13px; font-weight: 600; }

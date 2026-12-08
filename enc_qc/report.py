@@ -5,6 +5,7 @@ Reads the `findings` layer that `enc-qc check` wrote into output/enc.gpkg and wr
   output/findings.csv       one row per finding, with a lon/lat position
   output/summary.md         release gate, counts per check, result per cell, coverage per band
   output/issues/<CELL>.md   one note per cell with errors or warnings, written for the producer
+  output/s102_areas.csv     optional C8: S-102 depths vs each depth area (if C8 ran)
 
 Result per cell: FAIL = at least one error (the cell cannot be released), WARN = warnings
 only, PASS = nothing or info only.
@@ -45,6 +46,14 @@ def load_findings(gpkg: str | Path) -> gpd.GeoDataFrame:
     if findings.empty:
         return C.empty_findings()
     return findings[C.FINDING_COLUMNS]
+
+
+def load_table(gpkg: str | Path, name: str) -> pd.DataFrame | None:
+    """A non-spatial table from the GeoPackage (e.g. C8's s102_cells); None if absent."""
+    gpkg = Path(gpkg)
+    if not gpkg.exists() or name not in {n for n, _ in pyogrio.list_layers(gpkg)}:
+        return None
+    return pyogrio.read_dataframe(gpkg, layer=name, read_geometry=False)
 
 
 def _iso(yyyymmdd) -> str:
@@ -235,8 +244,50 @@ def issue_note(cell: str, info: pd.Series, findings: gpd.GeoDataFrame, rules: C.
     return "\n".join(lines)
 
 
+def _num(v, fmt: str) -> str:
+    return "" if v is None or pd.isna(v) else format(v, fmt)
+
+
+def s102_markdown(s102: pd.DataFrame, rules: C.Rules) -> list[str]:
+    """C8 section: per cell, how the S-102 surface compares with the charted depth areas."""
+    tol = rules.tolerances.get("s102_depth_m", 0.3)
+    area = rules.tolerances.get("s102_area_m2", 10_000)
+    lines = [
+        "## Chart vs S-102 bathymetry (C8)",
+        "",
+        "Each cell compared with the NOAA S-102 tile of the same name (test and evaluation "
+        "data, not for navigation). For every S-102 grid cell inside a DEPARE or DRGARE: "
+        f"*within* = depth in [DRVAL1, DRVAL2] give or take {tol:g} m plus the grid cell's own "
+        "uncertainty; *shoaler* = shallower than DRVAL1, the case that matters, since an ECDIS "
+        "treats the whole area as at least DRVAL1 deep; *deeper* = deeper than DRVAL2, which "
+        "is expected on a shoal-biased chart. Shoal areas: at least "
+        f"{area:,.0f} m² of shoaler grid cells, each a C8 finding. Sounding Δ: median of "
+        "S-102 minus charted depth at the charted soundings (positive = S-102 deeper).",
+        "",
+    ]
+    rows = []
+    for r in s102.itertuples():
+        if not r.compared:
+            rows.append([r.cell, r.tile, r.issue_date, "", "", "", "", "", "", "", r.note])
+            continue
+        rows.append([
+            r.cell, r.tile, r.issue_date, _num(r.pixel_m, "g"), _num(r.within_pct, ".1f"),
+            _num(r.shoaler_pct, ".2f"), _num(r.deeper_pct, ".1f"),
+            f"{r.shoal_areas} ({r.shoal_km2:.2f} km²)" if r.shoal_areas else "0",
+            f"{r.soundings:,}", _num(r.sounding_median_diff_m, "+.2f"), r.note,
+        ])
+    lines.append(_md_table(
+        ["Cell", "S-102 tile", "Issued", "Grid m", "Within %", "Shoaler %", "Deeper %",
+         "Shoal areas", "Soundings", "Sounding Δ m", "Note"],
+        rows,
+    ))
+    lines.append("")
+    return lines
+
+
 def summary_markdown(findings: pd.DataFrame, results: pd.DataFrame, coverage: pd.DataFrame,
-                     notes: dict[str, str], generated: str) -> str:
+                     notes: dict[str, str], generated: str, *,
+                     s102: pd.DataFrame | None = None, rules: C.Rules | None = None) -> str:
     n = findings["severity"].value_counts()
     totals = {s: int(n.get(s, 0)) for s in C.SEVERITIES}
     gate = "PASS" if totals["error"] == 0 else "FAIL"
@@ -284,15 +335,19 @@ def summary_markdown(findings: pd.DataFrame, results: pd.DataFrame, coverage: pd
             [[r.band, r.name, r.cells, f"{r.coverage_km2:,.1f}", f"{r.overlap_km2:,.3f}"]
              for r in coverage.itertuples()],
         ))
+    lines.append("")
+    if s102 is not None and len(s102) and rules is not None:
+        lines += s102_markdown(s102, rules)
     lines += [
-        "",
         "## Files",
         "",
         f"- `findings.csv`: all {len(findings)} findings with positions",
         "- `enc.gpkg`, layer `findings`: the same findings, to open in QGIS",
         f"- `issues/`: {len(notes)} notes for cells with errors or warnings",
-        "",
     ]
+    if s102 is not None and len(s102):
+        lines.append("- `s102_areas.csv`: S-102 depths vs each depth area (C8)")
+    lines.append("")
     return "\n".join(lines)
 
 
@@ -352,9 +407,19 @@ def make_report(
 
     csv_path = out_dir / "findings.csv"
     write_csv(findings, csv_path)
+    from enc_qc.s102 import AREAS_TABLE, CELLS_TABLE
+
+    s102 = load_table(gpkg, CELLS_TABLE)
+    s102_csv = out_dir / "s102_areas.csv"
+    s102_areas = load_table(gpkg, AREAS_TABLE)
+    if s102_areas is not None and len(s102_areas):
+        s102_areas.to_csv(s102_csv, index=False, encoding="utf-8")
+    else:
+        s102_csv.unlink(missing_ok=True)
     summary_path = out_dir / "summary.md"
     summary_path.write_text(
-        summary_markdown(findings, results, coverage, notes, generated), encoding="utf-8"
+        summary_markdown(findings, results, coverage, notes, generated, s102=s102, rules=rules),
+        encoding="utf-8",
     )
     return ReportResult(
         summary=summary_path,

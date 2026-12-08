@@ -1,4 +1,4 @@
-"""Command-line entry point: enc-qc fetch | read | check | report | export-web | doctor."""
+"""Command-line entry point: enc-qc fetch | fetch-s102 | read | check | report | export-web | doctor."""
 
 from __future__ import annotations
 
@@ -21,6 +21,25 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return 1 if result.failed else 0
 
 
+def cmd_fetch_s102(args: argparse.Namespace) -> int:
+    """Optional step: download the NOAA S-102 tiles named after the cells (for check C8)."""
+    from enc_qc.fetch import AreaConfig
+    from enc_qc.s102 import fetch_s102
+
+    prefix = args.prefix or AreaConfig.from_yaml(args.config).s102_prefix
+    if not prefix:
+        print(f"enc-qc fetch-s102: set s102_prefix in {args.config} or pass --prefix",
+              file=sys.stderr)
+        return 2
+    try:
+        result = fetch_s102(prefix, args.data_dir, dry_run=args.dry_run)
+    except (ValueError, OSError) as exc:
+        print(f"enc-qc fetch-s102: {exc}", file=sys.stderr)
+        return 1
+    print(result.summary())
+    return 1 if result.failed else 0
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     """Run the checks, store the findings layer, and apply the release gate."""
     from enc_qc import checks
@@ -30,6 +49,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         ctx = checks.Context(args.gpkg, rules, args.data_dir)
         findings = checks.run_checks(ctx, only=args.only)
         checks.write_findings(findings, args.gpkg)
+        checks.write_tables(ctx.tables, args.gpkg)
     except (ValueError, KeyError) as exc:
         print(f"enc-qc check: {exc}", file=sys.stderr)
         return 2
@@ -114,6 +134,14 @@ def main(argv: list[str] | None = None) -> int:
     p_fetch.add_argument("--data-dir", type=Path, default=Path("data"))
     p_fetch.add_argument("--dry-run", action="store_true", help="list changes, download nothing")
 
+    p_s102 = sub.add_parser(
+        "fetch-s102", help="optional: download NOAA S-102 bathymetry tiles for check C8"
+    )
+    p_s102.add_argument("--config", type=Path, default=Path("config/area.yaml"))
+    p_s102.add_argument("--data-dir", type=Path, default=Path("data"))
+    p_s102.add_argument("--prefix", help="S-102 bucket folder; default: s102_prefix in --config")
+    p_s102.add_argument("--dry-run", action="store_true", help="list tiles, download nothing")
+
     p_read = sub.add_parser("read", help="read the active cells into output/enc.gpkg")
     p_read.add_argument("--data-dir", type=Path, default=Path("data"))
     p_read.add_argument("--out", type=Path, default=Path("output/enc.gpkg"))
@@ -143,11 +171,14 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(levelname)-7s %(message)s",
     )
-    logging.getLogger("pyogrio").setLevel(logging.DEBUG if args.verbose else logging.WARNING)
+    for noisy in ("pyogrio", "rasterio"):
+        logging.getLogger(noisy).setLevel(logging.DEBUG if args.verbose else logging.WARNING)
     if args.command == "doctor":
         return doctor()
     if args.command == "fetch":
         return cmd_fetch(args)
+    if args.command == "fetch-s102":
+        return cmd_fetch_s102(args)
     if args.command == "read":
         return cmd_read(args)
     if args.command == "check":

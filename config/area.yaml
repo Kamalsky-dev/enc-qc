@@ -15,3 +15,7 @@ bands: null
 
 # Keep cells whose catalog coverage intersects [min_lon, min_lat, max_lon, max_lat].
 bbox: null
+
+# Optional S-102 step (`enc-qc fetch-s102`): folder of NOAA's open S-102 bucket to search for
+# tiles named after the cells. Browse https://noaa-s102-pds.s3.amazonaws.com/index.html
+s102_prefix: ed3.0.0/South_Florida/

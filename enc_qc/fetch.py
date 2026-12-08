@@ -98,12 +98,13 @@ class AreaConfig:
     title_regex: str | None = None
     bands: list[int] | None = None
     bbox: list[float] | None = None  # [min_lon, min_lat, max_lon, max_lat]
+    s102_prefix: str | None = None  # S-102 bucket folder, e.g. "ed3.0.0/South_Florida/"
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> AreaConfig:
         with open(path, encoding="utf-8") as f:
             raw = yaml.safe_load(f) or {}
-        unknown = set(raw) - {"catalog", "name", "title_regex", "bands", "bbox"}
+        unknown = set(raw) - {"catalog", "name", "title_regex", "bands", "bbox", "s102_prefix"}
         if unknown:
             raise ValueError(f"{path}: unknown keys {sorted(unknown)}")
         cfg = cls(**raw)

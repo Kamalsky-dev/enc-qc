@@ -5,6 +5,7 @@
   site/data/coverage.geojson  one simplified coverage polygon per cell, with its result
   site/data/findings.geojson  one point per finding (a point inside the area for area findings)
   site/data/history.json      one entry per run, for the trend chart
+  site/data/s102.geojson      optional C8: areas where S-102 is shallower than the chart
 
 The dashboard (site/index.html, site/app.js) only reads these files. The previous run's
 summary.json and history.json are read from the same folder before they are replaced: locally
@@ -35,7 +36,8 @@ log = logging.getLogger(__name__)
 SIMPLIFY_DEG = 0.0002  # about 20 m: plenty for a coverage outline on a web map
 DECIMALS = 5  # about 1 m
 HISTORY_MAX = 156  # three years of weekly runs
-FILES = ("summary.json", "coverage.geojson", "findings.geojson", "history.json")
+S102_SIMPLIFY_DEG = 0.0001  # about 10 m: shoal areas are built from ~32 m blocks
+FILES = ("summary.json", "coverage.geojson", "findings.geojson", "history.json", "s102.geojson")
 
 
 # --------------------------------------------------------------------------- helpers
@@ -197,6 +199,57 @@ def findings_collection(findings) -> dict:
     return {"type": "FeatureCollection", "features": features}
 
 
+def s102_collection(findings) -> dict:
+    """C8 findings as polygons, for the map layer of S-102 shoal areas."""
+    c8 = findings[(findings["check_id"] == "C8").to_numpy()]
+    lon, lat = R.locate(c8)
+    features = []
+    for row, geom, x, y in zip(c8.drop(columns="geometry").itertuples(index=False),
+                               c8.geometry.values, lon, lat):
+        features.append({
+            "type": "Feature",
+            "properties": {
+                "check_id": row.check_id,
+                "severity": row.severity,
+                "cell": clean(row.cell),
+                "band": int(row.cell[2]) if isinstance(row.cell, str) else None,
+                "object_class": clean(row.object_class),
+                "feature_ref": clean(row.feature_ref),
+                "message": row.message,
+                "position": R.format_position(x, y),
+            },
+            "geometry": geojson_geometry(geom, S102_SIMPLIFY_DEG),
+        })
+    return {"type": "FeatureCollection", "features": features}
+
+
+S102_FIELDS = (
+    "cell", "tile", "issue_date", "pixel_m", "compared", "note", "coverage_pct", "within_pct",
+    "shoaler_pct", "deeper_pct", "shoal_areas", "shoal_km2", "soundings", "soundings_within",
+    "soundings_shoaler", "sounding_median_diff_m",
+)
+
+
+def s102_summary(gpkg: Path, rules: C.Rules) -> dict | None:
+    """Per-cell C8 statistics for summary.json; None when C8 did not run."""
+    from enc_qc.s102 import CELLS_TABLE
+
+    table = R.load_table(gpkg, CELLS_TABLE)
+    if table is None or table.empty:
+        return None
+    cells = []
+    for rec in table.to_dict(orient="records"):
+        row = {k: clean(rec.get(k)) for k in S102_FIELDS}
+        row["compared"] = bool(rec.get("compared"))
+        row["band"] = int(rec["cell"][2])
+        cells.append(row)
+    return {
+        "tolerance_m": float(rules.tolerances.get("s102_depth_m", 0.3)),
+        "min_area_m2": float(rules.tolerances.get("s102_area_m2", 10_000)),
+        "cells": cells,
+    }
+
+
 def history_entry(summary: dict) -> dict:
     return {
         "run": summary["generated"],
@@ -288,6 +341,7 @@ def export_web(
                    "coverage_km2": round(float(b["coverage_km2"]), 1),
                    "overlap_km2": round(float(b["overlap_km2"]), 3)}
                   for b in C.band_coverage(ctx).to_dict(orient="records")],
+        "s102": s102_summary(gpkg, rules),
     }
     history = append_history(history, history_entry(summary))
 
@@ -300,4 +354,5 @@ def export_web(
     result.sizes["findings.geojson"] = write_json(
         out / "findings.geojson", findings_collection(findings))
     result.sizes["history.json"] = write_json(out / "history.json", history)
+    result.sizes["s102.geojson"] = write_json(out / "s102.geojson", s102_collection(findings))
     return result

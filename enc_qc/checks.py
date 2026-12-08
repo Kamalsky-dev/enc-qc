@@ -12,6 +12,7 @@ C4  Attribute logic        DRVAL1 <= DRVAL2 on DEPARE and DRGARE
 C5  Soundings vs areas     each sounding vs the depth range of the area it lies in (same cell)
 C6  Skin of the earth      Group 1 areas must cover the cell's data coverage: no gaps, no overlaps
 C7  Coverage per band      data coverage of cells in the same usage band must not overlap
+C8  Chart vs S-102         optional: NOAA S-102 bathymetry vs depth areas (enc_qc/s102.py)
 
 Release gate: any finding with severity `error` means the data cannot be released.
 
@@ -115,6 +116,8 @@ class Context:
         self._manifest = manifest
         self._catalog = catalog
         self._layers: dict[str, pd.DataFrame] = {}
+        # Extra tables a check produces (C8 statistics); `enc-qc check` stores them too.
+        self.tables: dict[str, pd.DataFrame] = {}
         self.layer_types = {name: gtype for name, gtype in pyogrio.list_layers(self.gpkg)}
 
     def layer(self, name: str) -> pd.DataFrame | None:
@@ -617,6 +620,22 @@ def band_coverage(ctx: Context) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["band", "name", "cells", "coverage_km2", "overlap_km2"])
 
 
+def check_c8_s102(ctx: Context) -> gpd.GeoDataFrame:
+    """Optional: chart depth areas vs NOAA S-102 bathymetry tiles (`enc-qc fetch-s102`).
+
+    Info only: areas where the S-102 surface is shallower than the depth area it lies in.
+    Without tiles C8 finds nothing. See enc_qc/s102.py.
+    """
+    from enc_qc import s102
+
+    results = s102.compare_all(ctx)
+    if not results:
+        log.info("C8 skipped: no S-102 tiles; run `enc-qc fetch-s102` first")
+    ctx.tables[s102.CELLS_TABLE] = s102.cells_table(results)
+    ctx.tables[s102.AREAS_TABLE] = s102.areas_table(results)
+    return s102.findings_from(results, ctx.rules)
+
+
 CheckFn = Callable[[Context], gpd.GeoDataFrame]
 CHECKS: dict[str, tuple[str, CheckFn]] = {
     "C1": ("Cell is up to date", check_c1_up_to_date),
@@ -626,6 +645,7 @@ CHECKS: dict[str, tuple[str, CheckFn]] = {
     "C5": ("Soundings vs depth areas", check_c5_soundings),
     "C6": ("Skin of the earth", check_c6_skin_of_earth),
     "C7": ("Coverage per usage band", check_c7_band_coverage),
+    "C8": ("Chart vs S-102 bathymetry", check_c8_s102),
 }
 
 
@@ -666,6 +686,21 @@ def write_findings(findings: gpd.GeoDataFrame, gpkg: str | Path) -> None:
         geometry_type="Unknown",
         promote_to_multi=False,
     )
+
+
+def write_tables(tables: dict[str, pd.DataFrame], gpkg: str | Path) -> None:
+    """Store extra tables in the GeoPackage; an empty table removes a stale one."""
+    existing = {name for name, _ in pyogrio.list_layers(gpkg)}
+    for name, df in tables.items():
+        if len(df):
+            pyogrio.write_dataframe(df, gpkg, layer=name, driver="GPKG")
+        elif name in existing:
+            from osgeo import ogr
+
+            with ogr.ExceptionMgr(useExceptions=True):
+                ds = ogr.Open(str(gpkg), 1)
+                ds.DeleteLayer(name)
+                ds = None  # closes the GeoPackage
 
 
 def release_gate_passed(findings: pd.DataFrame) -> bool:

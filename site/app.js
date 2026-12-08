@@ -19,6 +19,7 @@ let map = null;
 let renderer = null;
 let cellLayer = null;
 let findingLayer = null;
+let shoalLayer = null;
 const layerOf = new Map(); // finding feature -> Leaflet layer
 
 // --------------------------------------------------------------------------- helpers
@@ -342,7 +343,8 @@ function initMap() {
     el("span", {}, swatch("outline", css("--error")), "FAIL cell"),
     el("span", {}, swatch("outline", css("--warning")), "WARN cell"),
     el("span", {}, swatch("outline", css("--pass-line")), "PASS cell"),
-    ...SEVERITIES.map((s) => el("span", {}, el("span", { class: "dot", style: `background:${sevColour(s)}` }), `${s} finding`)));
+    ...SEVERITIES.map((s) => el("span", {}, el("span", { class: "dot", style: `background:${sevColour(s)}` }), `${s} finding`)),
+    DATA.s102.features.length ? el("span", {}, swatch("", css("--shoal")), "S-102 shallower than chart (C8)") : null);
 }
 
 function cellStyle(feature) {
@@ -383,6 +385,7 @@ function findingPopup(p) {
 function renderMap(fit) {
   if (cellLayer) cellLayer.remove();
   if (findingLayer) findingLayer.remove();
+  if (shoalLayer) shoalLayer.remove();
   layerOf.clear();
   const cells = DATA.coverage.features
     .filter((f) => f.geometry && bandOk(f.properties.band))
@@ -390,6 +393,14 @@ function renderMap(fit) {
   cellLayer = L.geoJSON({ type: "FeatureCollection", features: cells }, {
     style: cellStyle,
     onEachFeature: (f, layer) => layer.bindPopup(() => cellPopup(f.properties)),
+  }).addTo(map);
+
+  // C8 shoal areas: between the cells and the finding markers
+  const shoals = DATA.s102.features.filter((f) =>
+    f.geometry && bandOk(f.properties.band) && state.show[f.properties.severity]);
+  shoalLayer = L.geoJSON({ type: "FeatureCollection", features: shoals }, {
+    style: () => ({ renderer, color: css("--shoal"), weight: 1.5, opacity: 1, fillColor: css("--shoal"), fillOpacity: 0.35 }),
+    onEachFeature: (f, layer) => layer.bindPopup(() => findingPopup(f.properties)),
   }).addTo(map);
 
   const points = filteredFindings()
@@ -489,6 +500,123 @@ function checksChart() {
       SEVERITIES.map((s) => el("td", { class: "num" }, fmt(r.n[s])))))))));
 }
 
+// --------------------------------------------------------------------------- S-102 (C8)
+
+const pct = (v, digits = 1) => (v == null ? "—" : `${v.toFixed(digits)}%`);
+const signed = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}`);
+
+function s102Tip(r) {
+  if (!r.compared) return [el("strong", {}, r.cell), el("div", { class: "muted" }, r.note || "not compared")];
+  return [
+    el("div", {}, el("strong", {}, r.cell), " ", el("span", { class: "muted" }, `S-102 issued ${r.issue_date || "?"}`)),
+    tipRow(pct(r.within_pct), "within the charted range"),
+    tipRow(pct(r.shoaler_pct, 2), "S-102 shallower", css("--shoal")),
+    tipRow(pct(r.deeper_pct), "S-102 deeper", css("--deep")),
+    el("div", { class: "muted" }, `${plural(r.shoal_areas, "shoal area")} (${r.shoal_km2} km²) · soundings Δ ${signed(r.sounding_median_diff_m)} m`),
+  ];
+}
+
+function s102Chart(rows) {
+  const box = document.getElementById("s102-chart");
+  if (!rows.length) {
+    box.replaceChildren(el("p", { class: "empty" }, "No S-102 comparison in this usage band."));
+    return;
+  }
+  const W = Math.max(300, box.clientWidth);
+  const labelW = 84;
+  const valueW = 64;
+  const headH = 22;
+  const rowH = 24;
+  const barH = 12;
+  const compared = rows.filter((r) => r.compared);
+  // One scale for both arms; the zero line sits where the two maxima meet.
+  const top = (v) => (v >= 1 ? Math.ceil(v) : Math.ceil(v * 10) / 10); // whole percents
+  const maxS = top(Math.max(0.1, ...compared.map((r) => r.shoaler_pct || 0)));
+  const maxD = top(Math.max(0.1, ...compared.map((r) => r.deeper_pct || 0)));
+  const scale = (W - labelW - valueW) / (maxS + maxD);
+  const x0 = labelW + maxS * scale;
+  const H = headH + rows.length * rowH + 20;
+  const chart = svg("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, height: H, role: "img",
+    "aria-label": `Share of S-102 grid cells shallower and deeper than the chart, per cell: ${compared.map((r) => `${r.cell} ${pct(r.shoaler_pct, 2)} shallower, ${pct(r.deeper_pct)} deeper`).join("; ")}.` });
+
+  chart.append(
+    svg("text", { x: x0 - 8, y: 12, "text-anchor": "end" }, "← S-102 shallower"),
+    svg("text", { x: x0 + 8, y: 12 }, "S-102 deeper →"),
+    svg("text", { x: W, y: 12, "text-anchor": "end" }, "within"));
+
+  rows.forEach((r, i) => {
+    const y0 = headH + i * rowH;
+    const by = y0 + (rowH - barH) / 2;
+    const hit = svg("rect", { class: "row-hit", x: 0, y: y0, width: W, height: rowH, rx: 4 });
+    hoverable(hit, () => s102Tip(r));
+    hit.addEventListener("click", () => focusCell(r.cell));
+    chart.append(hit, svg("text", { class: "primary", x: 0, y: by + barH - 1 }, r.cell));
+    if (!r.compared) {
+      chart.append(svg("text", { x: x0 + 8, y: by + barH - 1 }, "not compared"));
+      return;
+    }
+    const ws = r.shoaler_pct > 0 ? Math.max(2, r.shoaler_pct * scale) : 0;
+    const wd = r.deeper_pct > 0 ? Math.max(2, r.deeper_pct * scale) : 0;
+    if (ws) { // rounded data end on the left, anchored at the zero line
+      const rr = Math.min(4, ws / 2);
+      chart.append(svg("path", { class: "seg", fill: css("--shoal"), "pointer-events": "none",
+        d: `M${x0 - 1},${by}h${-(ws - rr)}a${rr},${rr} 0 0 0 ${-rr},${rr}v${barH - 2 * rr}a${rr},${rr} 0 0 0 ${rr},${rr}h${ws - rr}z` }));
+    }
+    if (wd) { // rounded data end on the right
+      const rr = Math.min(4, wd / 2);
+      chart.append(svg("path", { class: "seg", fill: css("--deep"), "pointer-events": "none",
+        d: `M${x0 + 1},${by}h${wd - rr}a${rr},${rr} 0 0 1 ${rr},${rr}v${barH - 2 * rr}a${rr},${rr} 0 0 1 ${-rr},${rr}h${-(wd - rr)}z` }));
+    }
+    chart.append(svg("text", { x: W, y: by + barH - 1, "text-anchor": "end" }, pct(r.within_pct)));
+  });
+
+  const yAxis = H - 16;
+  chart.append(
+    svg("line", { class: "axis", x1: Math.round(x0) + 0.5, x2: Math.round(x0) + 0.5, y1: headH - 2, y2: yAxis }),
+    svg("text", { x: labelW, y: H - 2 }, `${maxS}%`),
+    svg("text", { x: x0, y: H - 2, "text-anchor": "middle" }, "0"),
+    svg("text", { x: x0 + maxD * scale, y: H - 2, "text-anchor": "end" }, `${maxD}%`));
+  box.replaceChildren(chart);
+}
+
+function s102Section() {
+  const s = DATA.summary.s102;
+  const card = document.getElementById("s102-card");
+  card.hidden = !s;
+  if (!s) return;
+  const rows = s.cells.filter((r) => bandOk(r.band)).sort((a, b) =>
+    (b.shoaler_pct ?? -1) - (a.shoaler_pct ?? -1) || (b.deeper_pct ?? -1) - (a.deeper_pct ?? -1)
+    || a.cell.localeCompare(b.cell));
+  const ha = s.min_area_m2 / 10000;
+  document.getElementById("s102-note").textContent =
+    "Each cell against the NOAA S-102 bathymetry tile of the same name (test and evaluation data, not for navigation): "
+    + "the share of S-102 grid cells whose depth falls outside the charted depth area's range (DRVAL1 to DRVAL2) "
+    + `by more than ${s.tolerance_m} m plus the grid cell's own uncertainty. Shallower than the chart is the case that matters; `
+    + "deeper is expected, since charts are shoal-biased. "
+    + `Areas of at least ${fmt(ha)} ha where S-102 is shallower are C8 findings and are drawn on the map. Click a row to find the cell.`;
+  document.getElementById("s102-legend").replaceChildren(
+    el("span", {}, el("span", { class: "swatch", style: `background:${css("--shoal")}` }), "S-102 shallower than chart"),
+    el("span", {}, el("span", { class: "swatch", style: `background:${css("--deep")}` }), "S-102 deeper than chart"));
+  s102Chart(rows);
+
+  const trs = rows.map((r) => el("tr", {},
+    el("td", {}, el("button", { class: "linkish mono", type: "button", onclick: () => focusCell(r.cell) }, r.cell)),
+    el("td", { class: "mono" }, r.tile || ""),
+    el("td", {}, r.issue_date || "—"),
+    el("td", { class: "num" }, r.pixel_m ?? "—"),
+    el("td", { class: "num" }, pct(r.within_pct)),
+    el("td", { class: "num" }, pct(r.shoaler_pct, 2)),
+    el("td", { class: "num" }, pct(r.deeper_pct)),
+    el("td", { class: "num" }, r.compared ? `${fmt(r.shoal_areas)} (${r.shoal_km2} km²)` : "—"),
+    el("td", { class: "num" }, fmt(r.soundings ?? 0)),
+    el("td", { class: "num" }, signed(r.sounding_median_diff_m)),
+    el("td", {}, r.note || "")));
+  document.getElementById("s102-table").replaceChildren(trs.length
+    ? table(["Cell", "S-102 tile", "Issued", "Grid m", "Within", "Shallower", "Deeper", "Shoal areas", "Soundings", "Soundings Δ m", "Note"],
+      trs, [3, 4, 5, 6, 7, 8, 9])
+    : el("p", { class: "empty" }, "No S-102 comparison in this usage band."));
+}
+
 // --------------------------------------------------------------------------- tables
 
 function table(headers, rows, numeric = []) {
@@ -561,6 +689,7 @@ function bandsTable() {
 function footer() {
   const s = DATA.summary;
   const files = ["summary.json", "coverage.geojson", "findings.geojson", "history.json"];
+  if (DATA.s102.features.length) files.push("s102.geojson");
   document.getElementById("footer-links").replaceChildren(
     "Data: ", files.map((f, i) => [i ? " · " : "", el("a", { href: `data/${f}` }, f)]),
     ` · generated by enc-qc ${s.enc_qc_version}`,
@@ -572,6 +701,7 @@ function footer() {
 function render(fit) {
   renderMap(fit);
   checksChart();
+  s102Section();
   cellsTable();
   findingsTable();
   bandsTable();
@@ -582,10 +712,13 @@ async function load() {
     if (!r.ok) throw new Error(`data/${name}: HTTP ${r.status}`);
     return r.json();
   });
+  const empty = { type: "FeatureCollection", features: [] };
   try {
-    const [summary, coverage, findings, history] = await Promise.all(
-      ["summary.json", "coverage.geojson", "findings.geojson", "history.json"].map(get));
-    DATA = { summary, coverage, findings, history };
+    const [summary, coverage, findings, history, s102] = await Promise.all([
+      ...["summary.json", "coverage.geojson", "findings.geojson", "history.json"].map(get),
+      get("s102.geojson").catch(() => empty), // optional S-102 step
+    ]);
+    DATA = { summary, coverage, findings, history, s102 };
   } catch (err) {
     document.getElementById("subtitle").textContent =
       `No data to show (${err.message}). Run \`enc-qc export-web\`, then serve the site folder, e.g. python -m http.server -d site.`;
@@ -601,7 +734,7 @@ async function load() {
   let timer = null;
   window.addEventListener("resize", () => {
     clearTimeout(timer);
-    timer = setTimeout(() => { trend(); checksChart(); }, 150);
+    timer = setTimeout(() => { trend(); checksChart(); s102Section(); }, 150);
   });
 }
 

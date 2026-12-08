@@ -39,7 +39,8 @@ jobs:
           pip install -e . --no-deps
           enc-qc doctor
 
-      # Keep the downloaded cells between runs, so fetch only downloads what changed.
+      # Keep the downloaded cells and S-102 tiles between runs, so fetch only downloads what
+      # changed.
       - uses: actions/cache@v4
         with:
           path: data
@@ -60,6 +61,12 @@ jobs:
           done
 
       - run: enc-qc fetch
+
+      # Optional S-102 bathymetry for check C8. If the bucket is unreachable, C8 uses the
+      # cached tiles (or skips) and the rest of the run goes on.
+      - name: Fetch S-102
+        run: enc-qc fetch-s102 || echo "::warning::S-102 fetch failed; C8 uses the cached tiles"
+
       - run: enc-qc read
 
       # Exit code 1 means the release gate failed: that is a result to publish, not a broken
@@ -80,6 +87,7 @@ jobs:
             output/summary.md
             output/findings.csv
             output/issues/
+            output/s102_areas.csv
 
       - uses: actions/upload-pages-artifact@v3
         with:
